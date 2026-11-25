@@ -16,7 +16,7 @@ let package = Package(
     ],
     targets: [
         .binaryTarget(name: "Applitools_iOS",
-			          url: "https://sdksstorage.blob.core.windows.net/mobile/ios/nml/framework/4.0.185/Applitools_iOS.xcframework.zip",
-                      checksum: "4520ae12b9f033bf9ecdbf9aa93edad2544868bf020b4db95b9232f95f1a2bc9"),
+			          url: "https://sdksstorage.blob.core.windows.net/mobile/ios/nml/framework/4.0.186/Applitools_iOS.xcframework.zip",
+                      checksum: "a151ca2dd5ebbe607c7bdd9b3501dc27443307a7a2a472b41ab2507ed03fadd9"),
     ]
 )
