@@ -39,6 +39,9 @@ jobs:
           VERSION="${SHORT_VER}.${BUNDLE_VER}"
           echo "Detected framework version: $VERSION"
           echo "VERSION=$VERSION" >> $GITHUB_ENV
+          MIN_OS=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$INFO_PLIST")
+          echo "Detected minimum iOS version: $MIN_OS"
+          echo "MIN_OS=$MIN_OS" >> $GITHUB_ENV
 
       - name: Download versioned framework
         run: |
@@ -78,7 +81,7 @@ jobs:
         run: |
           echo "Package.swift already at version $VERSION. All checks passed. Exiting dry run."
 
-      - name: Update Package.swift (URL & checksum)
+      - name: Update Package.swift (URL, checksum & iOS version)
         if: env.NEED_UPDATE == 'true'
         run: |
           PACKAGE_FILE="Package.swift"
@@ -98,7 +101,10 @@ jobs:
           # 4. Replace the checksum
           sed -E -i '' "s/checksum: *\"[0-9a-f]{64}\"/checksum: \"${CHECKSUM}\"/" "$PACKAGE_FILE"
 
-          echo "Package.swift updated to version $VERSION and checksum $CHECKSUM."
+          # 5. Replace the minimum iOS version
+          sed -E -i '' "s/\.iOS\([^)]*\)/.iOS(\"${MIN_OS}\")/" "$PACKAGE_FILE"
+
+          echo "Package.swift updated to version $VERSION, checksum $CHECKSUM and iOS $MIN_OS."
 
       - name: Commit, tag & push
         if: env.NEED_UPDATE == 'true'
