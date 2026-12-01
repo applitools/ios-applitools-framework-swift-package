@@ -39,6 +39,9 @@ jobs:
           VERSION="${SHORT_VER}.${BUNDLE_VER}"
           echo "Detected framework version: $VERSION"
           echo "VERSION=$VERSION" >> $GITHUB_ENV
+          MIN_OS=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$INFO_PLIST")
+          echo "Detected minimum iOS version: $MIN_OS"
+          echo "MIN_OS=$MIN_OS" >> $GITHUB_ENV
 
       - name: Download versioned framework
         run: |
@@ -78,7 +81,7 @@ jobs:
         run: |
           echo "Package.swift already at version $VERSION. All checks passed. Exiting dry run."
 
-      - name: Update Package.swift (URL & checksum)
+      - name: Update Package.swift (URL, checksum & iOS version)
         if: env.NEED_UPDATE == 'true'
         run: |
           PACKAGE_FILE="Package.swift"
@@ -98,7 +101,31 @@ jobs:
           # 4. Replace the checksum
           sed -E -i '' "s/checksum: *\"[0-9a-f]{64}\"/checksum: \"${CHECKSUM}\"/" "$PACKAGE_FILE"
 
-          echo "Package.swift updated to version $VERSION and checksum $CHECKSUM."
+          # 5. Replace the minimum iOS version. The enum has major versions only, and each
+          #    case needs a minimum swift-tools-version, declared in the toolchain's
+          #    PackageDescription interface.
+          if [[ "$MIN_OS" =~ ^[0-9]+(\.0)*$ ]]; then
+            IOS_CASE="v${MIN_OS%%.*}"
+            INTERFACE=$(ls "$(dirname "$(xcrun --find swiftc)")"/../lib/swift/pm/ManifestAPI/PackageDescription.swiftmodule/*.swiftinterface | head -1)
+            TOOLS=$(awk -v c="static let ${IOS_CASE}:" '/struct IOSVersion/{p=1} p&&/^  }/{exit} p&&index($0,c){print prev} {prev=$0}' "$INTERFACE" \
+                    | grep -Eo '_PackageDescription(, introduced:)? [0-9.]+' | grep -Eo '[0-9.]+$' || true)
+            if [ -z "$TOOLS" ]; then
+              echo "::error ::No .${IOS_CASE} in $INTERFACE. The selected Xcode does not know iOS $MIN_OS."
+              exit 1
+            fi
+            CURR_TOOLS=$(sed -nE '1s/.*swift-tools-version: *([0-9.]+).*/\1/p' "$PACKAGE_FILE")
+            echo ".${IOS_CASE} needs swift-tools-version $TOOLS, current is $CURR_TOOLS"
+            if [ "$(printf '%s\n' "$TOOLS" "$CURR_TOOLS" | sort -V | tail -1)" != "$CURR_TOOLS" ]; then
+              sed -E -i '' "1s/(swift-tools-version: *)[0-9.]+/\1${TOOLS}/" "$PACKAGE_FILE"
+            fi
+            IOS=".${IOS_CASE}"
+          else
+            IOS="\"${MIN_OS}\""
+          fi
+          sed -E -i '' "s/\.iOS\([^)]*\)/.iOS(${IOS})/" "$PACKAGE_FILE"
+          swift package dump-package > /dev/null
+
+          echo "Package.swift updated to version $VERSION, checksum $CHECKSUM and iOS $MIN_OS."
 
       - name: Commit, tag & push
         if: env.NEED_UPDATE == 'true'
